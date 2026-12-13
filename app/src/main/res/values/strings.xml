@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GotNtfy</string>
+    <string name="app_description">Encrypted ntfy and Gotify notification listener</string>
+</resources>
