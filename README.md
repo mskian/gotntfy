@@ -6,7 +6,7 @@
 
 **GotNtfy** is a simple, private Android app for receiving push notifications from your own **[ntfy](https://ntfy.sh/)** or **[Gotify](https://gotify.net/)** server. It works directly with your server—no Firebase, no ads, and no tracking.
 
-- **Version:** `1.0.0`
+- **Version:** `1.1.0`
 - **Supported Android Versions:** Android 13 to Android 16
 - **GitHub:** [https://github.com/mskian/gotntfy](https://github.com/mskian/gotntfy)
 
@@ -29,7 +29,7 @@ Many notification apps rely on Google's push servers or pack in lots of extra fe
   - **WSS (Recommended):** Uses less battery and keeps the connection steady.
   - **SSE:** A good backup choice if your network or server setup blocks regular live connections.
 - **Single or multiple ntfy topics:** Listen to one topic (like `my-alerts`) or several topics separated by commas (like `alerts,backups,server`). Access tokens are optional.
-- **Gotify support with catch-up:** Receives alerts from all your Gotify apps (or just one App ID if you prefer) and automatically checks for missed messages when your phone comes back online.
+- **Gotify support with catch-up:** Receives alerts from all your Gotify apps—or filter by one or multiple comma-separated App IDs (like `1,2,5`)—and automatically checks for missed messages when your phone comes back online.
 - **Notification history:** Keeps your latest **100 notifications** on your phone, split into easy pages of 10. Tap any message to read the full text, copy it, or delete it.
 - **Helpful setup checks:** Shows right in Settings if notifications are allowed and whether battery saving might interrupt the app, with quick buttons to fix them.
 - **Optional auto-start after restart:** Turn this on in Settings if you want GotNtfy to start listening again automatically after your phone reboots.

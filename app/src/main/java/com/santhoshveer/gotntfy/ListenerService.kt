@@ -114,6 +114,8 @@ class ListenerService : Service() {
     @Volatile
     private var activeNtfyTopics: Set<String> = emptySet()
     @Volatile
+    private var activeGotifyAppIds: Set<Long> = emptySet()
+    @Volatile
     private var destroyed = false
     private var config: Config? = null
     private var attempt = 0
@@ -339,9 +341,10 @@ class ListenerService : Service() {
     }
 
     private fun scopeKey(c: Config): String {
-        val topicScope = if (c.provider == "ntfy") c.parsedTopics().joinToString(",") else ""
+        val topicScope = if (c.provider == "ntfy") c.parsedTopics().sorted().joinToString(",") else ""
+        val appScope = if (c.provider == "gotify") c.parsedGotifyAppIds().sorted().joinToString(",") else ""
         return MessageDigest.getInstance("SHA-256")
-            .digest((c.provider + "|" + c.streamMode + "|" + c.url + "|" + topicScope + "|" + c.gotifyAppId + "|" + c.token).toByteArray(Charsets.UTF_8))
+            .digest((c.provider + "|" + c.streamMode + "|" + c.url + "|" + topicScope + "|" + appScope + "|" + c.token).toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
     }
 
@@ -377,12 +380,15 @@ class ListenerService : Service() {
                 return
             }
             activeNtfyTopics = topics.toSet()
+            activeGotifyAppIds = emptySet()
             connecting = true
             openNtfyStream(c, topics, transportLabel)
             return
         }
 
+        val appIds = c.parsedGotifyAppIds().toSet()
         activeNtfyTopics = emptySet()
+        activeGotifyAppIds = appIds
         connecting = true
         report("Connecting to gotify (WSS)")
         val endpoint = try {
@@ -405,7 +411,12 @@ class ListenerService : Service() {
             .url(endpoint)
             .header("X-Gotify-Key", c.token)
             .build()
-        connectWebSocket(c, request, "Connected · gotify (WSS)")
+        val connectedStatus = if (appIds.size > 1) {
+            "Connected · gotify (WSS · ${appIds.size} apps)"
+        } else {
+            "Connected · gotify (WSS)"
+        }
+        connectWebSocket(c, request, connectedStatus)
     }
 
     private fun openNtfyStream(c: Config, topics: List<String>, transportLabel: String) {
@@ -462,7 +473,7 @@ class ListenerService : Service() {
                     serviceScope.launch {
                         deliverMutex.withLock {
                             if (!destroyed && active && activeSocket === webSocket) {
-                                backfillGotify(c, webSocket)
+                                backfillGotify(c, webSocket, connectedLabel)
                             }
                         }
                     }
@@ -601,12 +612,17 @@ class ListenerService : Service() {
         return out.toString(Charsets.UTF_8.name())
     }
 
-    private fun backfillGotify(c: Config, webSocket: WebSocket) {
+    private fun backfillGotify(c: Config, webSocket: WebSocket, connectedLabel: String) {
         if (destroyed || !active || activeSocket !== webSocket || c.provider != "gotify") return
         val currentWatermark = synchronized(seen) { gotifyLastId }
         val currentBaseline = synchronized(seen) { gotifyBaselineSec }
+        val targetAppIds = activeGotifyAppIds
         val seeding = currentWatermark < 0L
-        val limit = if (seeding) 1 else GOTIFY_BACKFILL_LIMIT
+        val limit = when {
+            seeding -> 1
+            targetAppIds.size > 1 -> 100
+            else -> GOTIFY_BACKFILL_LIMIT
+        }
         val url = try {
             c.gotifyMessagesEndpoint(limit)
         } catch (_: Exception) {
@@ -625,7 +641,6 @@ class ListenerService : Service() {
                 val rawBody = readBoundedUtf8(response, MAX_BACKFILL_BYTES) ?: return
                 val root = JSONObject(rawBody)
                 val messages = root.optJSONArray("messages") ?: return
-                val targetAppId = c.gotifyAppId.toLongOrNull()
 
                 if (seeding) {
                     var maxId = 0L
@@ -644,12 +659,14 @@ class ListenerService : Service() {
                     return
                 }
 
+                var maxServerId = currentWatermark
                 val candidates = ArrayList<Pair<Long, JSONObject>>()
                 for (i in 0 until messages.length()) {
                     val obj = messages.optJSONObject(i) ?: continue
                     val idVal = obj.optLong("id", -1L)
+                    if (idVal > maxServerId) maxServerId = idVal
                     if (idVal <= 0L || idVal <= currentWatermark) continue
-                    if (targetAppId != null && obj.optLong("appid", -1L) != targetAppId) continue
+                    if (targetAppIds.isNotEmpty() && obj.optLong("appid", -1L) !in targetAppIds) continue
                     if (currentWatermark == 0L && currentBaseline > 0L) {
                         val rawDate = obj.optString("date", "")
                         val ts = runCatching { OffsetDateTime.parse(rawDate).toInstant() }
@@ -659,20 +676,35 @@ class ListenerService : Service() {
                     candidates.add(idVal to obj)
                 }
 
-                if (candidates.isEmpty()) return
+                if (candidates.isEmpty()) {
+                    if (maxServerId > currentWatermark) {
+                        synchronized(seen) {
+                            if (maxServerId > gotifyLastId) {
+                                gotifyLastId = maxServerId
+                                persistDedupStateLocked()
+                            }
+                        }
+                    }
+                    return
+                }
                 candidates.sortBy { it.first }
                 var synced = 0
                 var highestSeen = currentWatermark
+                var completedAll = candidates.size <= GOTIFY_BACKFILL_LIMIT
                 for ((msgId, obj) in candidates.take(GOTIFY_BACKFILL_LIMIT)) {
-                    if (destroyed || !active || activeSocket !== webSocket) break
+                    if (destroyed || !active || activeSocket !== webSocket) {
+                        completedAll = false
+                        break
+                    }
                     if (msgId > highestSeen) highestSeen = msgId
-                    if (processIncomingJson(c, obj, "Connected · gotify (WSS)")) {
+                    if (processIncomingJson(c, obj, connectedLabel)) {
                         synced++
                     }
                 }
+                val newWatermark = if (completedAll) maxOf(highestSeen, maxServerId) else highestSeen
                 synchronized(seen) {
-                    if (highestSeen > gotifyLastId) {
-                        gotifyLastId = highestSeen
+                    if (newWatermark > gotifyLastId) {
+                        gotifyLastId = newWatermark
                         persistDedupStateLocked()
                     }
                 }
@@ -730,10 +762,10 @@ class ListenerService : Service() {
                 if (!Config.TOPIC_REGEX.matches(t) || t !in activeNtfyTopics) return false
                 t
             } else {
-                if (c.gotifyAppId.isNotEmpty()) {
-                    val targetAppId = c.gotifyAppId.toLongOrNull() ?: return false
+                val targetAppIds = activeGotifyAppIds
+                if (targetAppIds.isNotEmpty()) {
                     val msgAppId = j.optLong("appid", -1L)
-                    if (msgAppId != targetAppId) return false
+                    if (msgAppId !in targetAppIds) return false
                 }
                 ""
             }

@@ -2,6 +2,18 @@
 
 All notable updates to **GotNtfy** are listed here.
 
+## [1.1.0] - 2026-12-14
+
+### Added
+- Multiple App ID filter support for **Gotify** using comma-separated App IDs (for example: `1,2,5`, up to 50 unique App IDs).
+- Live input validation for Gotify App ID lists, catching empty commas, invalid characters, zero/negative numbers, duplicates, and oversized lists before saving.
+- Updated Gotify offline catch-up so missed messages are properly fetched and filtered across multiple selected App IDs when reconnecting.
+- Shows the number of active filtered apps in the live Gotify connection status when multiple App IDs are selected.
+
+### Improved
+- Updated the Gotify App ID input field to support commas smoothly on Android keyboards and added clear helper guidance.
+- Tightened save validation so malformed comma lists are flagged right away instead of being silently ignored.
+
 ## [1.0.0] - 2026-12-13
 
 ### Added

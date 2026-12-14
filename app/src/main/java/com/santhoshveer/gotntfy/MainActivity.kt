@@ -934,7 +934,8 @@ class MainActivity : ComponentActivity() {
                                                 updateCurrentDraft { it.copy(topic = value) }
                                             },
                                             onGotifyAppIdChange = { value ->
-                                                updateCurrentDraft { it.copy(gotifyAppId = value.filter(Char::isDigit)) }
+                                                val allowed = value.filter { it.isDigit() || it == ',' || it == ' ' }
+                                                updateCurrentDraft { it.copy(gotifyAppId = allowed) }
                                             },
                                             onTokenChange = { value ->
                                                 updateCurrentDraft { it.copy(token = value) }
@@ -942,8 +943,9 @@ class MainActivity : ComponentActivity() {
                                             onSaveConfig = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 attemptedSave = true
+                                                val rawIssue = config.validate()
                                                 val normalized = config.normalized()
-                                                val issue = normalized.validate()
+                                                val issue = rawIssue ?: normalized.validate()
                                                 if (issue != null) {
                                                     notify(issue)
                                                 } else {
@@ -2152,7 +2154,7 @@ private fun ConnectionCard(
                                 .size(17.dp)
                         )
                         Text(
-                            text = "Client token covers all Gotify apps over WSS (/stream) with automatic HTTPS reconnect backfill. App ID filter is optional.",
+                            text = "Client token covers all Gotify apps over WSS (/stream) with automatic HTTPS reconnect backfill. Filter by one or multiple App IDs (optional).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2203,15 +2205,16 @@ private fun ConnectionCard(
                 exit = shrinkVertically(ExpressiveMotion.spatialSpring()) + fadeOut()
             ) {
                 ExpressiveField(
-                    label = "App ID filter (optional)",
-                    placeholder = "All apps, or enter Gotify App ID",
+                    label = "App ID filter(s) (optional)",
+                    placeholder = "All apps, or e.g. 1,2,5",
                     value = config.gotifyAppId,
                     enabled = editable,
                     icon = Icons.Rounded.Apps,
                     secret = false,
-                    keyboardType = KeyboardType.Number,
+                    keyboardType = KeyboardType.Ascii,
                     monospace = true,
-                    maxLength = 9,
+                    maxLength = 512,
+                    helperText = "Leave blank for all apps, or comma-separated App IDs (up to ${Config.MAX_GOTIFY_APP_IDS})",
                     error = appIdError,
                     resetKey = config.provider,
                     onValueChange = onGotifyAppIdChange

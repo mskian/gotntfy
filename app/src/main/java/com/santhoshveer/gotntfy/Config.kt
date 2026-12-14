@@ -39,7 +39,23 @@ data class Config(
         } else {
             ""
         }
-        val normAppId = if (normProvider == "gotify") gotifyAppId.trim() else ""
+        val normAppId = if (normProvider == "gotify") {
+            gotifyAppId.split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .map { part ->
+                    val parsed = part.toLongOrNull()
+                    if (APP_ID_REGEX.matches(part) && parsed != null && parsed > 0L) {
+                        parsed.toString()
+                    } else {
+                        part
+                    }
+                }
+                .distinct()
+                .joinToString(",")
+        } else {
+            ""
+        }
         return copy(
             provider = normProvider,
             streamMode = normStream,
@@ -56,6 +72,18 @@ data class Config(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
+    }
+
+    fun parsedGotifyAppIds(): List<Long> {
+        if (provider != "gotify") return emptyList()
+        val raw = gotifyAppId.trim()
+        if (raw.isEmpty()) return emptyList()
+        return raw.split(',')
+            .map { it.trim() }
+            .filter { APP_ID_REGEX.matches(it) }
+            .mapNotNull { it.toLongOrNull()?.takeIf { id -> id > 0L } }
+            .distinct()
+            .take(MAX_GOTIFY_APP_IDS)
     }
 
     fun validateUrl(): String? {
@@ -112,11 +140,25 @@ data class Config(
 
     fun validateGotifyAppId(): String? {
         if (provider != "gotify") return null
-        val trimmed = gotifyAppId.trim()
-        if (trimmed.isEmpty()) return null
-        val parsed = trimmed.toLongOrNull()
-        if (!APP_ID_REGEX.matches(trimmed) || parsed == null || parsed <= 0L) {
-            return "Enter a valid positive Gotify App ID or leave blank"
+        val raw = gotifyAppId.trim()
+        if (raw.isEmpty()) return null
+        if (raw.length > MAX_APP_IDS_INPUT_LEN) {
+            return "App ID list is too long"
+        }
+        val parts = raw.split(',').map { it.trim() }
+        if (parts.any { it.isEmpty() }) {
+            return "Remove empty commas between App IDs"
+        }
+        val parsed = ArrayList<Long>(parts.size)
+        for (part in parts) {
+            val id = part.toLongOrNull()
+            if (!APP_ID_REGEX.matches(part) || id == null || id <= 0L) {
+                return "Enter positive numeric App IDs separated by commas (e.g. 1,2,5)"
+            }
+            parsed.add(id)
+        }
+        if (parsed.distinct().size > MAX_GOTIFY_APP_IDS) {
+            return "Maximum $MAX_GOTIFY_APP_IDS App IDs allowed"
         }
         return null
     }
@@ -173,12 +215,11 @@ data class Config(
     fun gotifyMessagesEndpoint(limit: Int = 50): HttpUrl {
         require(provider == "gotify") { "Gotify provider required" }
         val safeLimit = limit.coerceIn(1, 100)
+        val appIds = parsedGotifyAppIds()
         return baseHttpsBuilder().apply {
-            val appId = gotifyAppId.trim()
-            if (appId.isNotEmpty()) {
-                require(APP_ID_REGEX.matches(appId)) { "Invalid Gotify App ID" }
+            if (appIds.size == 1) {
                 addPathSegment("application")
-                addPathSegment(appId)
+                addPathSegment(appIds.first().toString())
             }
             addPathSegment("message")
             addQueryParameter("limit", safeLimit.toString())
@@ -187,8 +228,10 @@ data class Config(
 
     companion object {
         const val MAX_NTFY_TOPICS = 150
+        const val MAX_GOTIFY_APP_IDS = 50
         private const val MAX_URL_LEN = 2048
         private const val MAX_TOPICS_INPUT_LEN = 2048
+        private const val MAX_APP_IDS_INPUT_LEN = 512
         private const val MAX_TOKEN_LEN = 512
         val TOPIC_REGEX = Regex("[A-Za-z0-9_-]{1,64}")
         private val APP_ID_REGEX = Regex("[0-9]{1,9}")
