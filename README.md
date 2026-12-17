@@ -6,7 +6,7 @@
 
 **GotNtfy** is a simple, private Android app for receiving push notifications from your own **[ntfy](https://ntfy.sh/)** or **[Gotify](https://gotify.net/)** server. It works directly with your server—no Firebase, no ads, and no tracking.
 
-- **Version:** `1.1.0`
+- **Version:** `1.2.0`
 - **Supported Android Versions:** Android 13 to Android 16
 - **GitHub:** [https://github.com/mskian/gotntfy](https://github.com/mskian/gotntfy)
 

@@ -2,6 +2,32 @@
 
 All notable updates to **GotNtfy** are listed here.
 
+## [1.2.0] - 2026-12-17
+
+### Updated
+- Upgraded OkHttp from 4.12.0 to 5.5.1.
+- Upgraded OkHttp SSE from 4.12.0 to 5.5.1.
+- Updated Android compileSdk from 36 to 37.
+- Updated versionCode to 3 and versionName to 1.2.0.
+
+### Security
+- Disabled legacy APK Signature Scheme v1.
+- Retained APK Signature Scheme v2 and v3.
+
+### Improved
+- Updated HTTP response body handling for OkHttp 5 compatibility.
+- Removed redundant nullable response body checks.
+- Updated GitHub Actions SDK configuration.
+
+### Fixed
+- Fixed Android SDK Platform 37.0 installation in GitHub Actions.
+- Corrected compileSdk validation in CI workflows.
+- Updated release APK signature verification for disabled V1 signing.
+
+### Compatibility
+- Maintained minimum Android 13 (API 33) support.
+- Retained targetSdk 36.
+
 ## [1.1.0] - 2026-12-14
 
 ### Added

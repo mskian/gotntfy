@@ -49,7 +49,7 @@ jobs:
           set -euo pipefail
           sdkmanager \
             "platform-tools" \
-            "platforms;android-36" \
+            "platforms;android-37.0" \
             "build-tools;36.0.0"
 
       - name: Set up Gradle
@@ -67,7 +67,7 @@ jobs:
           test -f "app/proguard-rules.pro"
           test -f "$MANIFEST_FILE"
 
-          grep -Eq 'compileSdk[[:space:]]*=[[:space:]]*36' "$GRADLE_FILE"
+          grep -Eq 'compileSdk[[:space:]]*=[[:space:]]*37' "$GRADLE_FILE"
           grep -Eq 'targetSdk[[:space:]]*=[[:space:]]*36' "$GRADLE_FILE"
           grep -Eq 'minSdk[[:space:]]*=[[:space:]]*33' "$GRADLE_FILE"
           grep -Eq 'isMinifyEnabled[[:space:]]*=[[:space:]]*true' "$GRADLE_FILE"

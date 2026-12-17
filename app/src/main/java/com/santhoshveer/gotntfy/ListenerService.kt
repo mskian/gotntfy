@@ -595,7 +595,7 @@ class ListenerService : Service() {
     }
 
     private fun readBoundedUtf8(response: Response, maxBytes: Int): String? {
-        val body = response.body ?: return null
+        val body = response.body
         val declaredLen = body.contentLength()
         if (declaredLen > maxBytes.toLong()) return null
         val stream = body.byteStream()
